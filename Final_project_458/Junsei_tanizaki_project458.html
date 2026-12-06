@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>King County Area of Sensitivity</title>
+  <link href="https://api.mapbox.com/mapbox-gl-js/v3.7.0/mapbox-gl.css" rel="stylesheet">
+  <script src="https://api.mapbox.com/mapbox-gl-js/v3.7.0/mapbox-gl.js"></script>
+  <script src="https://d3js.org/d3.v7.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; display: grid; grid-template-columns: minmax(320px, 34%) 1fr;
+      font: 15px/1.6 Arial, sans-serif; background: #e9eef2; color: #edf4fa; }
+    #sidebar { height: 100vh; overflow-y: auto; padding: 24px; background: #2e2e2e; }
+    h1 { margin: 0 0 12px; font-size: 26px; line-height: 1.2; }
+    h2 { margin: 24px 0 8px; font-size: 24px; }
+    p { margin: 10px 0; }
+    .muted, #status, #search-status, #chart-note { color: #c5d0dc; font-size: 13px; }
+    #area-count { color: #ffb547; font-size: 38px; line-height: 1.2; }
+    label { display: block; margin-bottom: 6px; }
+    input::placeholder { color: #c5d0dc; }
+    .mapboxgl-popup-content { color: #26313d; }
+    .mapboxgl-popup { pointer-events: none; }
+    #type-filter { position: relative; margin: 20px 0 0; }
+    #type-filter summary { list-style: none; cursor: pointer; padding: 10px 12px;
+      background: #33485b; border: 1px solid #91a7ba; border-radius: 5px; }
+    #type-filter summary::-webkit-details-marker { display: none; }
+    #type-filter summary::after { content: '▾'; float: right; }
+    #type-filter[open] summary::after { content: '▴'; }
+    #filter-count { color: #c5d0dc; font-size: 13px; margin-left: 6px; }
+    .filter-panel { position: absolute; left: 0; right: 0; top: 100%; z-index: 10; margin-top: 4px;
+  max-height: 320px; overflow-y: auto; padding: 10px; background: #33485b;
+  border: 1px solid #91a7ba; border-radius: 5px; box-shadow: 0 8px 20px #0004; }
+    .filter-actions { display: flex; gap: 8px; margin-bottom: 10px; }
+    .filter-actions button { font: inherit; font-size: 13px; color: white; background: transparent;
+      border: 1px solid #91a7ba; border-radius: 5px; padding: 4px 10px; cursor: pointer; }
+    .filter-actions button:hover { background: #33485b; }
+    .type-option { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; cursor: pointer; }
+    .type-option input { width: auto; margin: 0; }
+    #area-options button:hover, #area-options button:focus-visible { background: #526d84; }
+    :focus-visible { outline: 2px solid #ffb547; outline-offset: 2px; }
+    #area-chart svg { width: 100%; height: auto; display: block; }
+    #area-chart text { fill: #dce4ed; font-size: 11px; }
+    #area-chart .domain, #area-chart .tick line { stroke: #8595a5; }
+    #map-panel { position: relative; min-width: 0; height: 100vh; color: #e78c5d; }
+    #map { position: absolute; inset: 0; }
+    #legend { position: absolute; right: 12px; bottom: 40px; padding: 12px 14px;
+      border-radius: 5px; background: #fffffff2; font-size: 12px; }
+    #legend h2 { margin: 0 0 6px; font-size: 13px; }
+    .legend-row { display: flex; align-items: center; gap: 8px; }
+    .swatch { display: inline-block; width: 14px; height: 14px; border: 1px solid #0002; }
+    @media (max-width: 720px) {
+      body { display: block; } #sidebar { height: auto; } #map-panel { height: 65vh; min-height: 400px; }
+
+  </style>
+
+  <body>
+  <aside id="sidebar">
+    <h1>Critical Area Dashboard</h1>
+    <p>This map shows the Areas of Critical Environmental Sensitivity defined by King County</p>
+    <p class="muted"> Zoom in to see polygons. Hover on dots or polygon for information.</p>
+<details id="type-filter">
+  <summary>Filter by hazard type <span id="filter-count"></span></summary>
+  <div class="filter-panel">
+    <div class="filter-actions">
+      <button type="button" id="select-all">Select all</button>
+      <button type="button" id="select-none">Clear all</button>
+    </div>
+    <div id="type-checkboxes"></div>
+  </div>
+</details>
+  <div id="type-checkboxes"></div>
+</fieldset>
+    </div>
+    <div aria-live="polite">
+      <h2 id="placename"></h2>
+      <p class="muted"> <span id="selection-mode"></span></p>
+      <p id="area-count"></p>
+      <p id="area-detail" class="muted"></p>
+    </div>
+    <h2 style="font-size:17px"></h2>
+    <div id="area-chart"></div>
+    <p id="chart-note">.</p>
+    <p id="status" role="status"</p>
+    <p class="muted">.</p>
+  </aside>
+  <main id="map-panel" aria-label="King county Development map">
+    <div id="map"></div>l
+    <div id="legend"><h2></h2></div>
+  </main>
+  <script>
+     mapboxgl.accessToken = 'pk.eyJ1IjoianVuc2VpdCIsImEiOiJjbXY1dnhwMngwMzFmMnhwdXpjM2V5OGxqIn0.dSmEOsnTEJ5uP2pj0qv9xA';
+    const map = new mapboxgl.Map({
+    container: 'map',
+    center: [-121.9, 47.45],     // [longitude, latitude], King County
+    zoom: 8.5,
+    minZoom: 8,                  // stops people zooming out to the world
+    maxBounds: [[-124.0, 46.2], [-119.6, 48.8]],   
+    style: 'mapbox://styles/mapbox/light-v11',
+    projection: 'mercator',
+    });
+
+    map.addControl(new mapboxgl.NavigationControl(), 'top-right');
+    map.on('error', function(event) {
+    document.getElementById('status').textContent = 'Map error: check the token and connection.';
+    console.error(event.error);
+    });
+
+      const classes = [
+      {HAZARD_TYPE: 160, color: '#0a97f7', label: 'Aquatic Area',
+    description: 'Defined as non-wetland water featuring including shoreline, rivers, streams, marine water, lake, pond, and water reservoir. The aquatic area does not include any artificial body of water'},
+      {HAZARD_TYPE: 161, color: '#0a97f7', label: 'Aquatic Area Buffer',
+    description: 'A stream buffer is generally a designated upland areas of vegetation intended to protect integral part of a stream. This protects the ecological structure and riparian function of streams from impacts adjacent land use. '},
+      {HAZARD_TYPE: 162, color: '#030e95', label: 'OHWM',
+    description: 'Stands for Ordinary High Water Mark, is a biological vegetation mark as a result of fluctuating water level (as defined by the Shoreline Management Act). '},
+      {HAZARD_TYPE: 100, color: '#952103', label: 'Steep Slope Hazard'},
+      {HAZARD_TYPE: 101, color: '#952103', label: 'Steep Slope Hazard Buffer'},
+      {HAZARD_TYPE: 150, color: '#038995', label: 'Flood Hazard'},
+      {HAZARD_TYPE: 151, color: '#038995', label: 'Flood Hazard Buffer'},
+      {HAZARD_TYPE: 190, color: '#1470a9', label: 'Flood Way Hazard'},
+      {HAZARD_TYPE: 180, color: '#4d0395', label: 'Channel Migration'},
+      {HAZARD_TYPE: 181, color: '#4d0395', label: 'Channel Migration Buffer'},
+      {HAZARD_TYPE: 200, color: '#039509', label: 'Wild Life Area'},
+      {HAZARD_TYPE: 201, color: '#039509', label: 'Wild Life Area Buffer'},
+      {HAZARD_TYPE: 210, color: '#000000', label: 'Coal Mine Hazard'},
+      {HAZARD_TYPE: 152, color: '#07e5b5', label: 'Zero Rise Floodway Limit'},
+      {HAZARD_TYPE: 120, color: '#e4e507', label: 'Erosion Hazard'},
+      {HAZARD_TYPE: 121, color: '#e4e507', label: 'Erosion Hazard Buffer'},
+      {HAZARD_TYPE: 140, color: '#fbaaaa', label: 'Rock Fall Hazard'},
+      {HAZARD_TYPE: 170, color: '#a9a714', label: 'FEMA Hazard'},
+      {HAZARD_TYPE: 110, color: '#bd0a0a', label: 'Landslide Hazard'},
+      {HAZARD_TYPE: 111, color: '#bd0a0a', label: 'Landslide Hazard Buffer'},
+      {HAZARD_TYPE: 220, color: '#fa0bad', label: 'Seismic Hazard'},
+      {HAZARD_TYPE: 301, color: '#f28707', label: 'General Sensitive Area'}
+    ];
+    const infoOf = p => classes.find(c => c.HAZARD_TYPE === Number(p.HAZARD_TYPE));
+    const labelOf = p => (infoOf(p) || {}).label || ('Hazard type ' + p.HAZARD_TYPE);
+
+let selectedArea = null;   // a feature (not just its properties)
+let hoveredArea = null;
+let allAreas = [];         // filled in after the data loads
+let matchingAreas = [];    // the areas that pass the checkboxes (like lab 6's matchingCounties)
+const areaLabel = features => features.length === 1
+  ? labelOf(features[0].properties) : 'All critical areas';
+const OTHER_COLOR = '#999999';
+const knownTypes = classes.map(c => String(c.HAZARD_TYPE));
+const selectedTypes = new Set(knownTypes);   // everything checked by default
+let showOther = true;                        // the "Other types" box
+
+// Is this feature currently allowed by the checkboxes?
+const isVisible = f => {
+  const t = typeOf(f.properties);
+  return knownTypes.includes(t) ? selectedTypes.has(t) : showOther;
+};
+
+
+function updateFilterCount() {
+  const total = knownTypes.length + 1;                       // +1 for "Other types"
+  const on = selectedTypes.size + (showOther ? 1 : 0);
+  document.getElementById('filter-count').textContent = `(${on} of ${total})`;
+}
+
+
+function applyTypeFilter() {
+  updateFilterCount()
+  if (!map.getLayer('dots')) return;          // layers don't exist until the map loads
+  const typeExpr = ['to-string', ['get', 'HAZARD_TYPE']];
+  const picked = knownTypes.filter(t => selectedTypes.has(t));
+  const parts = [['in', typeExpr, ['literal', picked.length ? picked : ['none']]]];
+  if (showOther) parts.push(['!', ['in', typeExpr, ['literal', knownTypes]]]);
+  LAYERS.forEach(id => map.setFilter(id, ['any', ...parts]));
+
+  matchingAreas = allAreas.filter(isVisible);
+  if (selectedArea && !isVisible(selectedArea)) selectedArea = null;
+  if (hoveredArea && !isVisible(hoveredArea)) hoveredArea = null;
+  updateDashboard();
+}
+
+function buildTypeFilter() {
+  const box = document.getElementById('type-checkboxes');
+  const rows = classes.map(c => ({ key: String(c.HAZARD_TYPE), label: c.label, color: c.color }));
+  rows.push({ key: 'other', label: 'Other types', color: OTHER_COLOR });
+
+  box.innerHTML = rows.map(r =>
+    `<label class="type-option">
+       <input type="checkbox" value="${r.key}" checked>
+       <span class="swatch" style="background:${r.color}"></span>${r.label}
+     </label>`).join('');
+
+  box.addEventListener('change', e => {
+    const key = e.target.value;
+    if (key === 'other') showOther = e.target.checked;
+    else if (e.target.checked) selectedTypes.add(key);
+    else selectedTypes.delete(key);
+    applyTypeFilter();
+  });
+
+  const setAll = on => {
+    box.querySelectorAll('input').forEach(i => { i.checked = on; });
+    knownTypes.forEach(t => (on ? selectedTypes.add(t) : selectedTypes.delete(t)));
+    showOther = on;
+    applyTypeFilter();
+  };
+  document.getElementById('select-all').addEventListener('click', () => setAll(true));
+  document.getElementById('select-none').addEventListener('click', () => setAll(false));
+}
+
+updateFilterCount();
+
+// Close the dropdown when you click elsewhere or press Escape
+document.addEventListener('click', e => {
+  const d = document.getElementById('type-filter');
+  if (d.open && !d.contains(e.target)) d.open = false;
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') document.getElementById('type-filter').open = false;
+});
+
+
+buildTypeFilter();
+
+    const LAYERS = ['dots', 'areas-fill', 'areas-line'];
+    const typeOf = p => String(p.HAZARD_TYPE);
+
+function updateDashboard() {
+  const features = selectedArea ? [selectedArea]
+    : hoveredArea ? [hoveredArea] : matchingAreas;
+  document.getElementById('placename').textContent = areaLabel(features);
+  document.getElementById('area-count').textContent = features.length
+    ? d3.format(',')(features.length) : '—';
+  document.getElementById('selection-mode').textContent = selectedArea ? 'Pinned area'
+    : hoveredArea ? 'Hover preview'
+    : matchingAreas.length === allAreas.length ? 'All areas' : 'Filtered areas';
+  const p = features.length === 1 ? features[0].properties : null;
+  const info = p ? infoOf(p) : null;
+  document.getElementById('area-detail').textContent = p
+    ? (info && info.description ? info.description : 'No description available for this hazard type yet.')
+    : 'Click a dot or area to learn about its hazard type.';
+  highlightAreas(features);
+}
+
+    
+function highlightAreas(features) {
+  if (!map.getLayer('areas-fill')) return;
+  if (features === allAreas) {                 // nothing picked: show everything normally
+    map.setPaintProperty('areas-fill', 'fill-opacity', 0.6);
+    map.setPaintProperty('areas-line', 'line-opacity', 1);
+    return;
+  }
+  const ids = features.map(f => f.properties.OBJECTID);
+  const inFocus = ['in', ['get', 'OBJECTID'], ['literal', ids]];
+  map.setPaintProperty('areas-fill', 'fill-opacity', ['case', inFocus, 0.9, 0.25]);
+  map.setPaintProperty('areas-line', 'line-opacity', ['case', inFocus, 1, 0.3]);
+}
+
+    
+map.on('load', async () => {
+  try {
+    const dotsData = await d3.json('./Area_dots.geojson');
+
+    const SWITCH_ZOOM = 11;   // below this: dots, at or above: polygons
+const matchExpr = ['match', ['to-string', ['get', 'HAZARD_TYPE']]];
+classes.forEach(c => matchExpr.push(String(c.HAZARD_TYPE), c.color));
+matchExpr.push(OTHER_COLOR);
+
+    map.addSource('areas', { type: 'geojson', data: './Area_polygons.geojson' });
+    map.addSource('dots',  { type: 'geojson', data: dotsData });
+
+    map.addLayer({
+      id: 'dots', type: 'circle', source: 'dots', maxzoom: SWITCH_ZOOM,
+      paint: {
+        'circle-radius': ['interpolate', ['linear'], ['zoom'], 8, 3, 10.9, 6],
+        'circle-color': matchExpr,
+        'circle-opacity': 0.85,
+        'circle-stroke-width': 0.5,
+        'circle-stroke-color': '#fff'
+      }
+    });
+    map.addLayer({
+      id: 'areas-fill', type: 'fill', source: 'areas', minzoom: SWITCH_ZOOM,
+      paint: { 'fill-color': matchExpr, 'fill-opacity': 0.6 }
+    });
+    map.addLayer({
+      id: 'areas-line', type: 'line', source: 'areas', minzoom: SWITCH_ZOOM,
+      paint: { 'line-color': '#333', 'line-width': 0.6 }
+    });
+
+// Hover popup on both layers
+const popup = new mapboxgl.Popup({ closeButton: false, closeOnClick: false, offset: 10 });
+
+['dots', 'areas-fill'].forEach(id => {
+  map.on('mousemove', id, e => {
+    map.getCanvas().style.cursor = 'pointer';
+    popup.setLngLat(e.lngLat)
+      .setHTML(`<b>${labelOf(e.features[0].properties)}</b>`)
+      .addTo(map);
+  });
+  map.on('mouseleave', id, () => {
+    map.getCanvas().style.cursor = '';
+    popup.remove();
+  });
+});
+    // Chart: keep your bar chart code from before, but make the click handler
+    // filter BOTH layers:
+    //   const f = active ? ['==', ['to-string', ['get', 'HAZARD_TYPE']], active] : null;
+    //   ['dots', 'areas-fill', 'areas-line'].forEach(l => map.setFilter(l, f));
+
+allAreas = dotsData.features;
+applyTypeFilter();
+  } catch (err) {
+    console.error(err);
+    document.getElementById('status').textContent = 'Could not load data: ' + err.message;
+  }
+map.on('mousemove', 'areas-fill', e => {
+  map.getCanvas().style.cursor = 'pointer';
+if (selectedArea || (hoveredArea && hoveredArea.properties.OBJECTID === e.features[0].properties.OBJECTID)) return;
+hoveredArea = e.features[0];
+  updateDashboard();
+});
+map.on('mouseleave', 'areas-fill', () => {
+  map.getCanvas().style.cursor = '';
+  if (selectedArea || !hoveredArea) return;
+  hoveredArea = null;
+  updateDashboard();
+});
+map.on('click', e => {
+  const hit = map.queryRenderedFeatures(e.point, { layers: ['dots', 'areas-fill'] })[0];
+  selectedArea = hit || null;
+  hoveredArea = null;
+  updateDashboard();
+});
+});
+
+
+  </script>
+
+
+
+  </body>

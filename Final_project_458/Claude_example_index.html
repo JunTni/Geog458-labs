@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>King County Critical Areas</title>
+  <link href="https://api.mapbox.com/mapbox-gl-js/v3.7.0/mapbox-gl.css" rel="stylesheet">
+  <script src="https://api.mapbox.com/mapbox-gl-js/v3.7.0/mapbox-gl.js"></script>
+  <script src="https://d3js.org/d3.v7.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
+    body {
+      display: flex;
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      color: #1f2a2e;
+    }
+
+    /* The map container MUST have a height, or Mapbox draws nothing */
+    #sidebar {
+      width: 340px;
+      flex: none;
+      padding: 20px;
+      overflow-y: auto;
+      background: #f7f8f6;
+      border-right: 1px solid #d9dedb;
+    }
+    #map-panel { position: relative; flex: 1; }
+    #map { position: absolute; inset: 0; }
+
+    h1 { font-size: 22px; margin: 0 0 8px; }
+    h2 { font-size: 16px; margin: 20px 0 6px; }
+    p { line-height: 1.45; margin: 6px 0; }
+    .muted { color: #5c6a6f; font-size: 14px; }
+
+    #detail { min-height: 96px; padding: 10px 12px; background: #fff; border: 1px solid #d9dedb; border-radius: 6px; }
+    #detail b { display: block; margin-bottom: 4px; }
+
+    #chart-note { font-size: 13px; color: #5c6a6f; }
+    .bar-row { cursor: pointer; }
+    .bar-row:hover text { font-weight: 600; }
+    button {
+      font: inherit; font-size: 14px; padding: 6px 12px; margin-top: 8px;
+      border: 1px solid #9aa7a2; border-radius: 6px; background: #fff; cursor: pointer;
+    }
+    button:focus-visible, .bar-row:focus-visible { outline: 3px solid #2b6cb0; }
+
+    #legend {
+      position: absolute; left: 12px; bottom: 28px;
+      background: rgba(255,255,255,.94); padding: 10px 12px; border-radius: 6px;
+      border: 1px solid #d9dedb; font-size: 13px; max-width: 240px;
+    }
+    #legend h2 { margin: 0 0 6px; font-size: 14px; }
+    .legend-row { display: flex; align-items: center; gap: 8px; margin: 3px 0; }
+    .swatch { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+    #zoom-hint { margin-top: 6px; color: #5c6a6f; }
+
+    @media (max-width: 760px) {
+      body { flex-direction: column-reverse; }
+      #sidebar { width: 100%; height: 42%; border-right: 0; border-top: 1px solid #d9dedb; }
+      #map-panel { height: 58%; flex: none; }
+    }
+  </style>
+</head>
+<body>
+  <aside id="sidebar">
+    <h1>King County critical areas</h1>
+    <p>Wetlands, streams, steep slopes and other environmentally sensitive areas. Zoomed out, each area is a dot. Zoom in to see its real outline.</p>
+
+    <h2>Selected area</h2>
+    <div id="detail" aria-live="polite">Hover over or click an area on the map.</div>
+
+    <h2>Areas by hazard type</h2>
+    <p id="count" class="muted"></p>
+    <div id="chart"></div>
+    <p id="chart-note">Click a bar to filter the map.</p>
+    <button id="reset" type="button" hidden>Clear filter</button>
+
+    <p id="status" role="status" class="muted"></p>
+  </aside>
+
+  <main id="map-panel" aria-label="King County critical areas map">
+    <div id="map"></div>
+    <div id="legend"><h2>Hazard type</h2><div id="legend-rows"></div><div id="zoom-hint"></div></div>
+  </main>
+
+  <script>
+    // Paste your own Mapbox public token here
+    mapboxgl.accessToken = 'pk.eyJ1IjoianVuc2VpdCIsImEiOiJjbXY1dnhwMngwMzFmMnhwdXpjM2V5OGxqIn0.dSmEOsnTEJ5uP2pj0qv9xA';
+
+    const DOTS_FILE = './areas_dots.geojson';         // names are case-sensitive on most servers
+    const POLYGONS_FILE = './areas_polygons.geojson';
+    const SWITCH_ZOOM = 11;                            // below: dots, at or above: polygons
+
+    const map = new mapboxgl.Map({
+      container: 'map',
+      style: 'mapbox://styles/mapbox/light-v11',
+      bounds: [[-122.55, 47.08], [-121.06, 47.78]],   // King County
+      fitBoundsOptions: { padding: 30 }
+    });
+    map.addControl(new mapboxgl.NavigationControl(), 'top-right');
+    map.on('error', e => {
+      document.getElementById('status').textContent =
+        'Map error: ' + (e.error && e.error.message ? e.error.message : 'check the token, file names and connection.');
+      console.error(e.error);
+    });
+
+    // State shared by the map and the sidebar
+    let selectedArea = null;   // properties of the clicked area
+    let hoveredArea = null;    // properties of the area under the mouse
+    let activeType = null;     // hazard type chosen in the chart
+
+    const LAYERS = ['dots', 'areas-fill', 'areas-line'];
+    const typeOf = p => String(p.HAZARD_TYPE);
+    const labelOf = p => p.HAZARD_LABEL || ('Hazard type ' + p.HAZARD_TYPE);
+
+    function updateDashboard() {
+      const a = selectedArea || hoveredArea;
+      const box = document.getElementById('detail');
+      if (!a) {
+        box.textContent = 'Hover over or click an area on the map.';
+      } else {
+        const buffer = (a.HAZARD_BUFFER === null || a.HAZARD_BUFFER === undefined || a.HAZARD_BUFFER === 'null')
+          ? 'n/a' : a.HAZARD_BUFFER;
+        const acres = a.AREA_ACRES ? a.AREA_ACRES + ' acres' : 'n/a';
+        box.innerHTML = `<b>${labelOf(a)}</b>
+          Hazard type: ${a.HAZARD_TYPE}<br>
+          Subtype: ${a.HAZARD_SUBTYPE}<br>
+          Buffer: ${buffer}<br>
+          Area: ${acres}`;
+      }
+      highlightArea();
+    }
+
+    // Dim everything except the focused area (only visible once polygons are showing)
+    function highlightArea() {
+      if (!map.getLayer('areas-fill')) return;
+      const a = selectedArea || hoveredArea;
+      if (!a) {
+        map.setPaintProperty('areas-fill', 'fill-opacity', 0.6);
+        map.setPaintProperty('areas-line', 'line-opacity', 1);
+        return;
+      }
+      const inFocus = ['==', ['get', 'OBJECTID'], a.OBJECTID];
+      map.setPaintProperty('areas-fill', 'fill-opacity', ['case', inFocus, 0.9, 0.25]);
+      map.setPaintProperty('areas-line', 'line-opacity', ['case', inFocus, 1, 0.3]);
+    }
+
+    function applyTypeFilter() {
+      const f = activeType ? ['==', ['to-string', ['get', 'HAZARD_TYPE']], activeType] : null;
+      LAYERS.forEach(id => map.setFilter(id, f));
+      document.getElementById('reset').hidden = !activeType;
+    }
+
+    map.on('load', async () => {
+      try {
+        const dotsData = await d3.json(DOTS_FILE);
+        const features = dotsData.features;
+        console.log('dots:', features.length, features[0].geometry, dotsData.crs);
+
+        // Count areas per type; color the 8 biggest, gray for the rest
+        const counts = d3.rollups(features, v => v.length, d => typeOf(d.properties))
+          .sort((a, b) => b[1] - a[1]);
+        const top = counts.slice(0, 8).map(d => d[0]);
+        const color = d3.scaleOrdinal(d3.schemeTableau10).domain(top);
+        const colorOf = t => top.includes(t) ? color(t) : '#999999';
+
+        const matchExpr = ['match', ['to-string', ['get', 'HAZARD_TYPE']]];
+        top.forEach(t => matchExpr.push(t, color(t)));
+        matchExpr.push('#999999');
+
+        // One readable name per type, for the chart and legend
+        const names = {};
+        features.forEach(f => { names[typeOf(f.properties)] = labelOf(f.properties); });
+
+        // Sources and layers
+        map.addSource('dots', { type: 'geojson', data: dotsData });
+        map.addSource('areas', { type: 'geojson', data: POLYGONS_FILE });
+
+        map.addLayer({
+          id: 'dots', type: 'circle', source: 'dots', maxzoom: SWITCH_ZOOM,
+          paint: {
+            'circle-radius': ['interpolate', ['linear'], ['zoom'], 8, 3, 10.9, 6],
+            'circle-color': matchExpr,
+            'circle-opacity': 0.85,
+            'circle-stroke-width': 0.5,
+            'circle-stroke-color': '#ffffff'
+          }
+        });
+        map.addLayer({
+          id: 'areas-fill', type: 'fill', source: 'areas', minzoom: SWITCH_ZOOM,
+          paint: { 'fill-color': matchExpr, 'fill-opacity': 0.6 }
+        });
+        map.addLayer({
+          id: 'areas-line', type: 'line', source: 'areas', minzoom: SWITCH_ZOOM,
+          paint: { 'line-color': '#333333', 'line-width': 0.6 }
+        });
+
+        // Legend
+        document.getElementById('legend-rows').innerHTML = top.map(t =>
+          `<div class="legend-row"><span class="swatch" style="background:${color(t)}"></span>${names[t]}</div>`
+        ).join('') + (counts.length > top.length
+          ? '<div class="legend-row"><span class="swatch" style="background:#999"></span>Other types</div>' : '');
+        document.getElementById('zoom-hint').textContent = 'Zoom in to see area outlines.';
+
+        document.getElementById('count').textContent = `${features.length} mapped areas`;
+
+        // Interaction: hover and click on polygons
+        map.on('mousemove', 'areas-fill', e => {
+          map.getCanvas().style.cursor = 'pointer';
+          if (selectedArea) return;
+          hoveredArea = e.features[0].properties;
+          updateDashboard();
+        });
+        map.on('mouseleave', 'areas-fill', () => {
+          map.getCanvas().style.cursor = '';
+          if (selectedArea || !hoveredArea) return;
+          hoveredArea = null;
+          updateDashboard();
+        });
+        map.on('click', 'areas-fill', e => {
+          selectedArea = e.features[0].properties;
+          updateDashboard();
+        });
+
+        // Interaction: clicking a dot selects it and zooms in to the polygon view
+        map.on('mouseenter', 'dots', () => map.getCanvas().style.cursor = 'pointer');
+        map.on('mouseleave', 'dots', () => map.getCanvas().style.cursor = '');
+        map.on('click', 'dots', e => {
+          selectedArea = e.features[0].properties;
+          updateDashboard();
+          map.easeTo({ center: e.features[0].geometry.coordinates, zoom: SWITCH_ZOOM + 2 });
+        });
+
+        // Clicking empty map clears the selection
+        map.on('click', e => {
+          const hit = map.queryRenderedFeatures(e.point, { layers: ['dots', 'areas-fill'] });
+          if (hit.length) return;
+          selectedArea = null;
+          hoveredArea = null;
+          updateDashboard();
+        });
+
+        // Bar chart: click a bar to filter all three layers
+        const rowH = 24, labelW = 150, barMax = 340 - 40 - labelW - 40;
+        const x = d3.scaleLinear([0, counts[0][1]], [0, barMax]);
+        const svg = d3.select('#chart').append('svg')
+          .attr('width', 300).attr('height', counts.length * rowH);
+
+        const rows = svg.selectAll('g').data(counts).join('g')
+          .attr('class', 'bar-row')
+          .attr('tabindex', 0)
+          .attr('transform', (d, i) => `translate(0,${i * rowH})`);
+
+        rows.append('text').attr('y', 16).attr('font-size', 12)
+          .text(d => {
+            const n = names[d[0]];
+            return n.length > 22 ? n.slice(0, 21) + '…' : n;
+          });
+        const bars = rows.append('rect')
+          .attr('x', labelW).attr('y', 4).attr('height', 16)
+          .attr('width', d => Math.max(2, x(d[1])))
+          .attr('fill', d => colorOf(d[0]));
+        rows.append('text').attr('x', d => labelW + Math.max(2, x(d[1])) + 5).attr('y', 16)
+          .attr('font-size', 12).text(d => d[1]);
+
+        const toggle = d => {
+          activeType = activeType === d[0] ? null : d[0];
+          applyTypeFilter();
+          bars.attr('opacity', r => !activeType || r[0] === activeType ? 1 : 0.3);
+          document.getElementById('count').textContent = activeType
+            ? `${d[1]} areas of type: ${names[d[0]]}`
+            : `${features.length} mapped areas`;
+        };
+        rows.on('click', (e, d) => toggle(d));
+        rows.on('keydown', (e, d) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(d); } });
+
+        document.getElementById('reset').addEventListener('click', () => {
+          activeType = null;
+          applyTypeFilter();
+          bars.attr('opacity', 1);
+          document.getElementById('count').textContent = `${features.length} mapped areas`;
+        });
+      } catch (err) {
+        console.error(err);
+        document.getElementById('status').textContent =
+          'Could not load data: ' + err.message + '. Check the file names and run the page from a local server.';
+      }
+    });
+  </script>
+</body>
+</html>
