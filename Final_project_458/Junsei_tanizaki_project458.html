@@ -18,6 +18,7 @@
     .muted, #status, #search-status, #chart-note { color: #c5d0dc; font-size: 13px; }
     #area-count { color: #ffb547; font-size: 38px; line-height: 1.2; }
     label { display: block; margin-bottom: 6px; }
+    #area-detail { font-size: 17px; line-height: 1.5; }
     input::placeholder { color: #c5d0dc; }
     .mapboxgl-popup-content { color: #26313d; }
     .mapboxgl-popup { pointer-events: none; }
@@ -59,6 +60,7 @@
     <h1>Critical Area Dashboard</h1>
     <p>This map shows the Areas of Critical Environmental Sensitivity defined by King County</p>
     <p class="muted"> Zoom in to see polygons. Hover on dots or polygon for information.</p>
+    <p class="muted"> All information derived from Database found in the county's GIS catalog </p>
 <details id="type-filter">
   <summary>Filter by hazard type <span id="filter-count"></span></summary>
   <div class="filter-panel">
@@ -78,9 +80,9 @@
       <p id="area-count"></p>
       <p id="area-detail" class="muted"></p>
     </div>
-    <h2 style="font-size:17px"></h2>
+    <h2 style="font-size:17px">Areas by hazard type</h2>
     <div id="area-chart"></div>
-    <p id="chart-note">.</p>
+    <p id="chart-note">Bars show the areas currently on the map. Hover or click an area to highlight its type.</p>
     <p id="status" role="status"</p>
     <p class="muted">.</p>
   </aside>
@@ -95,12 +97,13 @@
     center: [-121.9, 47.45],     // [longitude, latitude], King County
     zoom: 8.5,
     minZoom: 8,                  // stops people zooming out to the world
-    maxBounds: [[-124.0, 46.2], [-119.6, 48.8]],   
+    maxBounds: [[-123.2, 46.7], [-120.6, 48.3]],   // [[west, south], [east, north]] 
     style: 'mapbox://styles/mapbox/light-v11',
     projection: 'mercator',
     });
 
     map.addControl(new mapboxgl.NavigationControl(), 'top-right');
+    map.addControl(new mapboxgl.ScaleControl({ maxWidth: 120, unit: 'imperial' }), 'bottom-left');
     map.on('error', function(event) {
     document.getElementById('status').textContent = 'Map error: check the token and connection.';
     console.error(event.error);
@@ -113,25 +116,44 @@
     description: 'A stream buffer is generally a designated upland areas of vegetation intended to protect integral part of a stream. This protects the ecological structure and riparian function of streams from impacts adjacent land use. '},
       {HAZARD_TYPE: 162, color: '#030e95', label: 'OHWM',
     description: 'Stands for Ordinary High Water Mark, is a biological vegetation mark as a result of fluctuating water level (as defined by the Shoreline Management Act). '},
-      {HAZARD_TYPE: 100, color: '#952103', label: 'Steep Slope Hazard'},
-      {HAZARD_TYPE: 101, color: '#952103', label: 'Steep Slope Hazard Buffer'},
-      {HAZARD_TYPE: 150, color: '#038995', label: 'Flood Hazard'},
-      {HAZARD_TYPE: 151, color: '#038995', label: 'Flood Hazard Buffer'},
-      {HAZARD_TYPE: 190, color: '#1470a9', label: 'Flood Way Hazard'},
-      {HAZARD_TYPE: 180, color: '#4d0395', label: 'Channel Migration'},
-      {HAZARD_TYPE: 181, color: '#4d0395', label: 'Channel Migration Buffer'},
-      {HAZARD_TYPE: 200, color: '#039509', label: 'Wild Life Area'},
-      {HAZARD_TYPE: 201, color: '#039509', label: 'Wild Life Area Buffer'},
-      {HAZARD_TYPE: 210, color: '#000000', label: 'Coal Mine Hazard'},
-      {HAZARD_TYPE: 152, color: '#07e5b5', label: 'Zero Rise Floodway Limit'},
-      {HAZARD_TYPE: 120, color: '#e4e507', label: 'Erosion Hazard'},
-      {HAZARD_TYPE: 121, color: '#e4e507', label: 'Erosion Hazard Buffer'},
-      {HAZARD_TYPE: 140, color: '#fbaaaa', label: 'Rock Fall Hazard'},
-      {HAZARD_TYPE: 170, color: '#a9a714', label: 'FEMA Hazard'},
-      {HAZARD_TYPE: 110, color: '#bd0a0a', label: 'Landslide Hazard'},
-      {HAZARD_TYPE: 111, color: '#bd0a0a', label: 'Landslide Hazard Buffer'},
-      {HAZARD_TYPE: 220, color: '#fa0bad', label: 'Seismic Hazard'},
-      {HAZARD_TYPE: 301, color: '#f28707', label: 'General Sensitive Area'}
+      {HAZARD_TYPE: 100, color: '#952103', label: 'Steep Slope Hazard',
+    description: 'Steep slopes (greater than 40% grade and greater than 10 feet tall) are regulated for safety. In most cases King county prohibits development around the slopes. Code violation for this hazard remains high due to people building homes around slopes for a better view.'},
+      {HAZARD_TYPE: 101, color: '#952103', label: 'Steep Slope Hazard Buffer',
+    description: 'Buffer area for dangerous slopes. See steep slope hazard for more information.'},
+      {HAZARD_TYPE: 150, color: '#038995', label: 'Flood Hazard',
+    description: 'Compilation of flood way boundaries, which are channels of stream and its floodpain that must be clear of encroacument.'},
+      {HAZARD_TYPE: 151, color: '#038995', label: 'Flood Hazard Buffer',
+      description: 'Buffer area for flood hazard. See flood hazard for more information.',},
+      {HAZARD_TYPE: 190, color: '#1470a9', label: 'Flood Way Hazard',
+    description: 'A regulatory floodway is defined as a channel of watercourse and the adjacent land that must be reserved to discharge base flood'},
+      {HAZARD_TYPE: 180, color: '#4d0395', label: 'Channel Migration',
+    description: 'Channel migration is the process in which a river streams shifts laterally across its flood pain. The zones affected are considered a serious flood hazard. In king county the channel migration zone are from the five rivers of Raging river, Tolt river, Snoqualmie River, Cedar river and the Green river.'},
+      {HAZARD_TYPE: 181, color: '#4d0395', label: 'Channel Migration Buffer',
+    description: 'Buffer area for channel migration. See channel migration for more information :)'},
+      {HAZARD_TYPE: 200, color: '#039509', label: 'Wild Life Area',
+    description: 'The area is designated as wildlife habitat network designed to link together streams and open land to minimize habitat fragmantation. This was in effort to maintain habitat connection after development occurs. The area protects the breading site of nine birds and one bat species which are: bald eagle, Great blue heron, marbled murrelet , northern goshawks, osprey, peregrine falcon, spotted owl, red-tailed hawk, and townsend big-eared bat.'},
+      {HAZARD_TYPE: 201, color: '#039509', label: 'Wild Life Area Buffer',
+    description: 'Buffer area for wildlife area. See wild life area for more information.'},
+      {HAZARD_TYPE: 210, color: '#000000', label: 'Coal Mine Hazard',
+    description: 'Coal mine hazard area is defined as an area directly underlain or adjacent to or affected by an abandoned coal mine. The coal mine could be its adits, drifts tunnel or its airshaft. Abandoned subsurface mine leave behind underground voids which can cause hazards such as unexpected cave in, release of toxic gas or animals/people falling into the opening.'},
+      {HAZARD_TYPE: 152, color: '#07e5b5', label: 'Zero Rise Floodway Limit',
+    description: 'Designated mostly to protect riparian habitat for fish and wild life. The zero rise nomenclature is a county regulation that preclude development that would cause a measurable increase in base flood elevation. For King county a measurable increase is defined as a calculated increase of equal to or greater than 0.01 foot above base flood elevation.'},
+      {HAZARD_TYPE: 120, color: '#e4e507', label: 'Erosion Hazard',
+    description: 'Erosion hazard areas are areas thought to be underlained by soil that is subjected to severe erosion. In many cases (but not limited to) these are particular soil types that commonly erode at a fast pace.'},
+      {HAZARD_TYPE: 121, color: '#e4e507', label: 'Erosion Hazard Buffer',
+    description: 'Buffer area for erosion hazard. See erosion hazard for more information.'},
+      {HAZARD_TYPE: 140, color: '#fbaaaa', label: 'Rock Fall Hazard',
+    description: 'When newly detached mass of rock falls from a steep slope, that is a rock fall. A rock can be any dimension from a baseball to a house sized one. Rock fall is happens most frequently around early spring when there is repeated freezing and thawing of the earth.'},
+      {HAZARD_TYPE: 170, color: '#85ff0d', label: 'FEMA Hazard',
+    description: 'FEMA stands for Federal Emergency Management Agency and was created in 2003 as part of the department of homeland security. Since then FEMA formally delienated flood hazard areas among major river and stream corridors. Under the NFIP, FEMA is required to develop flood hazard information for management and also for insurance use.'},
+      {HAZARD_TYPE: 110, color: '#bd0a0a', label: 'Landslide Hazard',
+      description: 'All areas that are susceptable to major movement due to geological, topographical or hydrological factors. Landslide is an abrupt downslope movement of ground surface material. Landslide hazards include a variety of hazards such as slope failure, debris flow, rapid stream erosion and avalanche.'},
+      {HAZARD_TYPE: 111, color: '#bd0a0a', label: 'Landslide Hazard Buffer',
+    description: 'Buffer area for landslide hazard. See landslide hazard for more information.'},
+      {HAZARD_TYPE: 220, color: '#fa0bad', label: 'Seismic Hazard',
+    description: 'Seismic hazard area is defined as an area that is under severe risk of earthquakes damage as a result of seismically induced settlement or soil liquefaction. King county lies in the Puget Sound Lowland which is subject to daily seismic activities. Most are not detectable, but the area has historically faced a number of large earthquakes.'},
+      {HAZARD_TYPE: 301, color: '#f28707', label: 'General Sensitive Area',
+    description: 'The designation of these areas reflect the policies of Washington State Environmental Policy Act, the Washington State Growth Management Act and the King County Comprehensive Plan. All of which calls for protections of natural environment, public health and safety through the protection of critical areas. Critical areas are places which are vital to the long-term maintenance of biological diversity, soil, water or other natural resources both on the site and in a regional context.'}
     ];
     const infoOf = p => classes.find(c => c.HAZARD_TYPE === Number(p.HAZARD_TYPE));
     const labelOf = p => (infoOf(p) || {}).label || ('Hazard type ' + p.HAZARD_TYPE);
@@ -237,6 +259,8 @@ function updateDashboard() {
     ? (info && info.description ? info.description : 'No description available for this hazard type yet.')
     : 'Click a dot or area to learn about its hazard type.';
   highlightAreas(features);
+  highlightAreas(features);
+  updateLinkedChart(features);
 }
 
     
@@ -253,7 +277,41 @@ function highlightAreas(features) {
   map.setPaintProperty('areas-line', 'line-opacity', ['case', inFocus, 1, 0.3]);
 }
 
-    
+function updateLinkedChart(features) {
+  // Count the areas that pass the filter, grouped by hazard type
+  const counts = d3.rollups(matchingAreas, v => v.length, d => typeOf(d.properties))
+    .sort((a, b) => b[1] - a[1]);
+
+  // If one area is hovered or pinned, remember its type so we can highlight that bar
+  const focus = features.length === 1 ? typeOf(features[0].properties) : null;
+
+  const rowH = 20, labelW = 150, W = 320;
+  const x = d3.scaleLinear([0, d3.max(counts, d => d[1]) || 1], [0, W - labelW - 40]);
+  const colorOf = t => (infoOf({ HAZARD_TYPE: t }) || {}).color || OTHER_COLOR;
+
+  // Clear the old chart, then draw a new one
+  const root = d3.select('#area-chart');
+  root.selectAll('*').remove();
+  const svg = root.append('svg')
+    .attr('viewBox', `0 0 ${W} ${Math.max(counts.length, 1) * rowH}`);
+
+  const rows = svg.selectAll('g').data(counts).join('g')
+    .attr('transform', (d, i) => `translate(0,${i * rowH})`);
+
+  rows.append('text').attr('y', 14)
+    .text(d => labelOf({ HAZARD_TYPE: d[0] }));
+
+  rows.append('rect')
+    .attr('x', labelW).attr('y', 3).attr('height', 14)
+    .attr('width', d => Math.max(2, x(d[1])))
+    .attr('fill', d => colorOf(d[0]))
+    .attr('opacity', d => (!focus || d[0] === focus) ? 1 : 0.3);
+
+  rows.append('text')
+    .attr('x', d => labelW + Math.max(2, x(d[1])) + 5).attr('y', 14)
+    .text(d => d[1]);
+}    
+
 map.on('load', async () => {
   try {
     const dotsData = await d3.json('./Area_dots.geojson');
