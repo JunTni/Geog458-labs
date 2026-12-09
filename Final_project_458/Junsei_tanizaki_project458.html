@@ -52,15 +52,20 @@
     .swatch { display: inline-block; width: 14px; height: 14px; border: 1px solid #0002; }
     @media (max-width: 720px) {
       body { display: block; } #sidebar { height: auto; } #map-panel { height: 65vh; min-height: 400px; }
-
+    }
+#basemap-toggle { position: absolute; top: 12px; left: 12px; z-index: 2; padding: 8px 12px;
+  font: inherit; font-size: 13px; color: #26313d; background: #fff;
+  border: 1px solid #91a7ba; border-radius: 5px; cursor: pointer; }
   </style>
 
   <body>
   <aside id="sidebar">
-    <h1>Critical Area Dashboard</h1>
+    <h1>King County's Critical Area Dashboard for Development</h1>
     <p>This map shows the Areas of Critical Environmental Sensitivity defined by King County</p>
+    <p class="muted">Created by Junsei Tanizaki · GEOG458 · Fall 2026</p>
     <p class="muted"> Zoom in to see polygons. Hover on dots or polygon for information.</p>
-    <p class="muted"> All information derived from Database found in the county's GIS catalog </p>
+    <p class="muted"> Click on the box in the top left of the map to toggle between map style.</p>
+    <p class="muted"> All information derived from Database found in the county's GIS catalog.  https://gis-kingcounty.opendata.arcgis.com/datasets/1660cb8107084911867cf39109f42f69/about </p>
 <details id="type-filter">
   <summary>Filter by hazard type <span id="filter-count"></span></summary>
   <div class="filter-panel">
@@ -80,15 +85,16 @@
       <p id="area-count"></p>
       <p id="area-detail" class="muted"></p>
     </div>
-    <h2 style="font-size:17px">Areas by hazard type</h2>
+    <h2 style="font-size:17px">Legend: areas by hazard type</h2>
     <div id="area-chart"></div>
     <p id="chart-note">Bars show the areas currently on the map. Hover or click an area to highlight its type.</p>
+    <p id ="chart-note"> The color matches the color of the dots and polygon of the respective hazards on the map.</p>
     <p id="status" role="status"</p>
-    <p class="muted">.</p>
+    <p class="muted"></p>
   </aside>
   <main id="map-panel" aria-label="King county Development map">
     <div id="map"></div>l
-    <div id="legend"><h2></h2></div>
+    <button id="basemap-toggle" type="button">Terrain view</button>
   </main>
   <script>
      mapboxgl.accessToken = 'pk.eyJ1IjoianVuc2VpdCIsImEiOiJjbXY1dnhwMngwMzFmMnhwdXpjM2V5OGxqIn0.dSmEOsnTEJ5uP2pj0qv9xA';
@@ -121,17 +127,17 @@
       {HAZARD_TYPE: 101, color: '#952103', label: 'Steep Slope Hazard Buffer',
     description: 'Buffer area for dangerous slopes. See steep slope hazard for more information.'},
       {HAZARD_TYPE: 150, color: '#038995', label: 'Flood Hazard',
-    description: 'Compilation of flood way boundaries, which are channels of stream and its floodpain that must be clear of encroacument.'},
+    description: 'Compilation of flood way boundaries, which are channels of stream and its floodplain that must be clear of encroachment.'},
       {HAZARD_TYPE: 151, color: '#038995', label: 'Flood Hazard Buffer',
       description: 'Buffer area for flood hazard. See flood hazard for more information.',},
       {HAZARD_TYPE: 190, color: '#1470a9', label: 'Flood Way Hazard',
     description: 'A regulatory floodway is defined as a channel of watercourse and the adjacent land that must be reserved to discharge base flood'},
       {HAZARD_TYPE: 180, color: '#4d0395', label: 'Channel Migration',
-    description: 'Channel migration is the process in which a river streams shifts laterally across its flood pain. The zones affected are considered a serious flood hazard. In king county the channel migration zone are from the five rivers of Raging river, Tolt river, Snoqualmie River, Cedar river and the Green river.'},
+    description: 'Channel migration is the process in which a river streams shifts laterally across its flood plain. The zones affected are considered a serious flood hazard. In king county the channel migration zone are from the five rivers of Raging river, Tolt river, Snoqualmie River, Cedar river and the Green river.'},
       {HAZARD_TYPE: 181, color: '#4d0395', label: 'Channel Migration Buffer',
     description: 'Buffer area for channel migration. See channel migration for more information :)'},
       {HAZARD_TYPE: 200, color: '#039509', label: 'Wild Life Area',
-    description: 'The area is designated as wildlife habitat network designed to link together streams and open land to minimize habitat fragmantation. This was in effort to maintain habitat connection after development occurs. The area protects the breading site of nine birds and one bat species which are: bald eagle, Great blue heron, marbled murrelet , northern goshawks, osprey, peregrine falcon, spotted owl, red-tailed hawk, and townsend big-eared bat.'},
+    description: 'The area is designated as wildlife habitat network designed to link together streams and open land to minimize habitat fragmentation. This was in effort to maintain habitat connection after development occurs. The area protects the breading site of nine birds and one bat species which are: bald eagle, Great blue heron, marbled murrelet , northern goshawks, osprey, peregrine falcon, spotted owl, red-tailed hawk, and townsend big-eared bat.'},
       {HAZARD_TYPE: 201, color: '#039509', label: 'Wild Life Area Buffer',
     description: 'Buffer area for wildlife area. See wild life area for more information.'},
       {HAZARD_TYPE: 210, color: '#000000', label: 'Coal Mine Hazard',
@@ -143,12 +149,14 @@
       {HAZARD_TYPE: 121, color: '#e4e507', label: 'Erosion Hazard Buffer',
     description: 'Buffer area for erosion hazard. See erosion hazard for more information.'},
       {HAZARD_TYPE: 140, color: '#fbaaaa', label: 'Rock Fall Hazard',
-    description: 'When newly detached mass of rock falls from a steep slope, that is a rock fall. A rock can be any dimension from a baseball to a house sized one. Rock fall is happens most frequently around early spring when there is repeated freezing and thawing of the earth.'},
+    description: 'When newly detached mass of rock falls from a steep slope, that is a rock fall. A rock can be any dimension from a baseball to a house sized one. Rock fall happens most frequently around early spring when there is repeated freezing and thawing of the earth.'},
       {HAZARD_TYPE: 170, color: '#85ff0d', label: 'FEMA Hazard',
-    description: 'FEMA stands for Federal Emergency Management Agency and was created in 2003 as part of the department of homeland security. Since then FEMA formally delienated flood hazard areas among major river and stream corridors. Under the NFIP, FEMA is required to develop flood hazard information for management and also for insurance use.'},
-      {HAZARD_TYPE: 110, color: '#bd0a0a', label: 'Landslide Hazard',
-      description: 'All areas that are susceptable to major movement due to geological, topographical or hydrological factors. Landslide is an abrupt downslope movement of ground surface material. Landslide hazards include a variety of hazards such as slope failure, debris flow, rapid stream erosion and avalanche.'},
-      {HAZARD_TYPE: 111, color: '#bd0a0a', label: 'Landslide Hazard Buffer',
+    description: 'FEMA stands for Federal Emergency Management Agency and was created in 1979, in 2003 it joined as part of the department of homeland security. Since then FEMA formally delineated flood hazard areas among major river and stream corridors. Under the NFIP, FEMA is required to develop flood hazard information for management and also for insurance use.'},
+      {HAZARD_TYPE: 171, color: '#85ff0d', label: 'FEMA Hazard Buffer',
+    description: 'Buffer area for FEMA hazard. See FEMA hazard for more information.'},
+      {HAZARD_TYPE: 110, color: '#ff0404', label: 'Landslide Hazard',
+      description: 'All areas that are susceptible to major movement due to geological, topographical or hydrological factors. Landslide is an abrupt downslope movement of ground surface material. Landslide hazards include a variety of hazards such as slope failure, debris flow, rapid stream erosion and avalanche.'},
+      {HAZARD_TYPE: 111, color: '#ff0404', label: 'Landslide Hazard Buffer',
     description: 'Buffer area for landslide hazard. See landslide hazard for more information.'},
       {HAZARD_TYPE: 220, color: '#fa0bad', label: 'Seismic Hazard',
     description: 'Seismic hazard area is defined as an area that is under severe risk of earthquakes damage as a result of seismically induced settlement or soil liquefaction. King county lies in the Puget Sound Lowland which is subject to daily seismic activities. Most are not detectable, but the area has historically faced a number of large earthquakes.'},
@@ -312,14 +320,19 @@ function updateLinkedChart(features) {
     .text(d => d[1]);
 }    
 
-map.on('load', async () => {
-  try {
-    const dotsData = await d3.json('./Area_dots.geojson');
+const SWITCH_ZOOM = 11;   // below this: dots, at or above: polygons
+let dotsData = null;
 
-    const SWITCH_ZOOM = 11;   // below this: dots, at or above: polygons
-const matchExpr = ['match', ['to-string', ['get', 'HAZARD_TYPE']]];
-classes.forEach(c => matchExpr.push(String(c.HAZARD_TYPE), c.color));
-matchExpr.push(OTHER_COLOR);
+// Adds the data sources and layers. This runs when the map first loads AND each time
+// the base map style changes, because map.setStyle() wipes all custom sources and layers.
+async function addDataLayers() {
+  try {
+    if (!dotsData) dotsData = await d3.json('./Area_dots.geojson');
+    if (map.getSource('dots')) return;            // already added, nothing to do
+
+    const matchExpr = ['match', ['to-string', ['get', 'HAZARD_TYPE']]];
+    classes.forEach(c => matchExpr.push(String(c.HAZARD_TYPE), c.color));
+    matchExpr.push(OTHER_COLOR);
 
     map.addSource('areas', { type: 'geojson', data: './Area_polygons.geojson' });
     map.addSource('dots',  { type: 'geojson', data: dotsData });
@@ -343,7 +356,16 @@ matchExpr.push(OTHER_COLOR);
       paint: { 'line-color': '#333', 'line-width': 0.6 }
     });
 
-// Hover popup on both layers
+    allAreas = dotsData.features;
+    applyTypeFilter();      // re-applies the checkbox filter and refreshes sidebar and chart
+  } catch (err) {
+    console.error(err);
+    document.getElementById('status').textContent = 'Could not load data: ' + err.message;
+  }
+}
+map.on('style.load', addDataLayers);   // fires on first load and after every setStyle
+
+// ---- Events: registered once; they keep working after a style change ----
 const popup = new mapboxgl.Popup({ closeButton: false, closeOnClick: false, offset: 10 });
 
 ['dots', 'areas-fill'].forEach(id => {
@@ -358,37 +380,40 @@ const popup = new mapboxgl.Popup({ closeButton: false, closeOnClick: false, offs
     popup.remove();
   });
 });
-    // Chart: keep your bar chart code from before, but make the click handler
-    // filter BOTH layers:
-    //   const f = active ? ['==', ['to-string', ['get', 'HAZARD_TYPE']], active] : null;
-    //   ['dots', 'areas-fill', 'areas-line'].forEach(l => map.setFilter(l, f));
 
-allAreas = dotsData.features;
-applyTypeFilter();
-  } catch (err) {
-    console.error(err);
-    document.getElementById('status').textContent = 'Could not load data: ' + err.message;
-  }
 map.on('mousemove', 'areas-fill', e => {
-  map.getCanvas().style.cursor = 'pointer';
-if (selectedArea || (hoveredArea && hoveredArea.properties.OBJECTID === e.features[0].properties.OBJECTID)) return;
-hoveredArea = e.features[0];
+  if (selectedArea || (hoveredArea && hoveredArea.properties.OBJECTID === e.features[0].properties.OBJECTID)) return;
+  hoveredArea = e.features[0];
   updateDashboard();
 });
 map.on('mouseleave', 'areas-fill', () => {
-  map.getCanvas().style.cursor = '';
   if (selectedArea || !hoveredArea) return;
   hoveredArea = null;
   updateDashboard();
 });
 map.on('click', e => {
+  if (!map.getLayer('dots')) return;              // layers are briefly missing during a style change
   const hit = map.queryRenderedFeatures(e.point, { layers: ['dots', 'areas-fill'] })[0];
   selectedArea = hit || null;
   hoveredArea = null;
   updateDashboard();
 });
-});
 
+// ---- Base map toggle ----
+
+const STYLES = {
+  light: 'mapbox://styles/mapbox/light-v11',
+  terrain: 'mapbox://styles/mapbox/outdoors-v12'
+};
+let currentStyle = 'light';
+const toggleBtn = document.getElementById('basemap-toggle');
+toggleBtn.addEventListener('click', () => {
+  currentStyle = currentStyle === 'light' ? 'terrain' : 'light';
+  toggleBtn.disabled = true;
+  map.once('style.load', () => { toggleBtn.disabled = false; });
+  map.setStyle(STYLES[currentStyle], { diff: false });
+  toggleBtn.textContent = currentStyle === 'light' ? 'Terrain view' : 'Map view';
+});
 
   </script>
 
